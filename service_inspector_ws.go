@@ -144,18 +144,14 @@ func consumeNativeInspectorStream(address, secret string) {
 				nativeInspector.snapshot = snapshot
 				nativeInspector.connected = true
 				nativeInspector.Unlock()
-				if globalHwnd != 0 {
-					procInvalidateRect.Call(uintptr(globalHwnd), 0, 0)
-				}
+				refreshInspectorWindow()
 			}
 			_ = conn.Close()
 		}
 		nativeInspector.Lock()
 		nativeInspector.connected = false
 		nativeInspector.Unlock()
-		if globalHwnd != 0 {
-			procInvalidateRect.Call(uintptr(globalHwnd), 0, 0)
-		}
+		refreshInspectorWindow()
 		time.Sleep(time.Second)
 	}
 }

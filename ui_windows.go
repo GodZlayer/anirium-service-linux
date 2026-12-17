@@ -2,28 +2,41 @@
 
 package main
 
+import (
+	"fmt"
+	"image"
+	_ "image/png"
+	"net/http"
+	"os"
+	"path/filepath"
+	"runtime"
+	"syscall"
+	"time"
+	"unsafe"
+)
+
 var (
 	moduser32   = syscall.NewLazyDLL("user32.dll")
 	modgdi32    = syscall.NewLazyDLL("gdi32.dll")
 	modkernel32 = syscall.NewLazyDLL("kernel32.dll")
 	modshell32  = syscall.NewLazyDLL("shell32.dll")
 
-	procRegisterClassExW         = moduser32.NewProc("RegisterClassExW")
-	procCreateWindowExW          = moduser32.NewProc("CreateWindowExW")
-	procDefWindowProcW           = moduser32.NewProc("DefWindowProcW")
-	procShowWindow               = moduser32.NewProc("ShowWindow")
-	procUpdateWindow             = moduser32.NewProc("UpdateWindow")
-	procGetMessageW              = moduser32.NewProc("GetMessageW")
-	procTranslateMessage         = moduser32.NewProc("TranslateMessage")
-	procDispatchMessageW         = moduser32.NewProc("DispatchMessageW")
-	procPostQuitMessage          = moduser32.NewProc("PostQuitMessage")
-	procSetForeground            = moduser32.NewProc("SetForegroundWindow")
-	procBeginPaint               = moduser32.NewProc("BeginPaint")
-	procEndPaint                 = moduser32.NewProc("EndPaint")
-	procFillRect                 = moduser32.NewProc("FillRect")
-	procCreateSolidBrush         = modgdi32.NewProc("CreateSolidBrush")
-	procSetBkMode                = modgdi32.NewProc("SetBkMode")
-	procSetTextColor             = modgdi32.NewProc("SetTextColor")
+	procRegisterClassExW       = moduser32.NewProc("RegisterClassExW")
+	procCreateWindowExW        = moduser32.NewProc("CreateWindowExW")
+	procDefWindowProcW         = moduser32.NewProc("DefWindowProcW")
+	procShowWindow             = moduser32.NewProc("ShowWindow")
+	procUpdateWindow           = moduser32.NewProc("UpdateWindow")
+	procGetMessageW            = moduser32.NewProc("GetMessageW")
+	procTranslateMessage       = moduser32.NewProc("TranslateMessage")
+	procDispatchMessageW       = moduser32.NewProc("DispatchMessageW")
+	procPostQuitMessage        = moduser32.NewProc("PostQuitMessage")
+	procSetForeground          = moduser32.NewProc("SetForegroundWindow")
+	procBeginPaint             = moduser32.NewProc("BeginPaint")
+	procEndPaint               = moduser32.NewProc("EndPaint")
+	procFillRect               = moduser32.NewProc("FillRect")
+	procCreateSolidBrush       = modgdi32.NewProc("CreateSolidBrush")
+	procSetBkMode              = modgdi32.NewProc("SetBkMode")
+	procSetTextColor           = modgdi32.NewProc("SetTextColor")
 	procCreateFontW            = modgdi32.NewProc("CreateFontW")
 	procSelectObject           = modgdi32.NewProc("SelectObject")
 	procDrawTextW              = moduser32.NewProc("DrawTextW")
@@ -39,15 +52,15 @@ var (
 	procSendMessageW           = moduser32.NewProc("SendMessageW")
 	procPostMessageW           = moduser32.NewProc("PostMessageW")
 	procInvalidateRect         = moduser32.NewProc("InvalidateRect")
-	procGetConsoleWindow         = modkernel32.NewProc("GetConsoleWindow")
-	procLoadImageW               = moduser32.NewProc("LoadImageW")
-	procGetCursorPos             = moduser32.NewProc("GetCursorPos")
-	procCreatePopupMenu          = moduser32.NewProc("CreatePopupMenu")
-	procAppendMenuW              = moduser32.NewProc("AppendMenuW")
-	procTrackPopupMenuEx         = moduser32.NewProc("TrackPopupMenuEx")
-	procDestroyMenu              = moduser32.NewProc("DestroyMenu")
-	procRegisterWindowMessageW   = moduser32.NewProc("RegisterWindowMessageW")
-	procIsWindowVisible          = moduser32.NewProc("IsWindowVisible")
+	procGetConsoleWindow       = modkernel32.NewProc("GetConsoleWindow")
+	procLoadImageW             = moduser32.NewProc("LoadImageW")
+	procGetCursorPos           = moduser32.NewProc("GetCursorPos")
+	procCreatePopupMenu        = moduser32.NewProc("CreatePopupMenu")
+	procAppendMenuW            = moduser32.NewProc("AppendMenuW")
+	procTrackPopupMenuEx       = moduser32.NewProc("TrackPopupMenuEx")
+	procDestroyMenu            = moduser32.NewProc("DestroyMenu")
+	procRegisterWindowMessageW = moduser32.NewProc("RegisterWindowMessageW")
+	procIsWindowVisible        = moduser32.NewProc("IsWindowVisible")
 
 	procShellNotifyIconW = modshell32.NewProc("Shell_NotifyIconW")
 	procSetWindowTextW   = moduser32.NewProc("SetWindowTextW")
@@ -101,12 +114,12 @@ const (
 	NIM_ADD           = 0x00000000
 	NIM_MODIFY        = 0x00000001
 	NIM_DELETE        = 0x00000002
-	NIF_MESSAGE      = 0x00000001
-	NIF_ICON         = 0x00000002
-	NIF_TIP          = 0x00000004
-	WM_LBUTTONUP     = 0x0202
-	WM_RBUTTONUP     = 0x0205
-	WM_LBUTTONDBLCLK = 0x0203
+	NIF_MESSAGE       = 0x00000001
+	NIF_ICON          = 0x00000002
+	NIF_TIP           = 0x00000004
+	WM_LBUTTONUP      = 0x0202
+	WM_RBUTTONUP      = 0x0205
+	WM_LBUTTONDBLCLK  = 0x0203
 
 	MF_STRING       = 0x00000000
 	MF_SEPARATOR    = 0x00000800
@@ -287,7 +300,6 @@ type BITMAPINFO struct {
 
 var (
 	globalHwnd     syscall.Handle
-	globalPort     int
 	logoHBitmap    syscall.Handle
 	logoWidth      int
 	logoHeight     int
@@ -770,6 +782,41 @@ func initNativeWindow(port int) {
 	}
 	appendLog("Exited GetMessage loop, removing tray icon...")
 	removeTrayIcon(uintptr(globalHwnd))
+}
+
+func hideConsoleWindow() {
+	consoleHwnd, _, _ := procGetConsoleWindow.Call()
+	if consoleHwnd != 0 {
+		procShowWindow.Call(consoleHwnd, SW_HIDE)
+	}
+}
+
+// focusExistingInstance restores a running instance's window, or asks it to
+// reopen the UI through the loopback endpoint when the HWND is not available.
+func focusExistingInstance(port int) bool {
+	targetClass := utf16Ptr("AniriumServiceGUIClass")
+	existingHwnd, _, _ := procFindWindowW.Call(uintptr(unsafe.Pointer(targetClass)), 0)
+	if existingHwnd != 0 {
+		appendLog("Restoring existing window")
+		procShowWindow.Call(existingHwnd, SW_RESTORE)
+		procShowWindow.Call(existingHwnd, SW_SHOWNORMAL)
+		procSetForeground.Call(existingHwnd)
+		return true
+	}
+	uiClient := &http.Client{Timeout: 500 * time.Millisecond}
+	resp, err := uiClient.Post(fmt.Sprintf("http://127.0.0.1:%d/ui/show", port), "application/json", nil)
+	if err != nil {
+		return false
+	}
+	_ = resp.Body.Close()
+	appendLog("Requested existing instance to restore window via loopback")
+	return true
+}
+
+func refreshInspectorWindow() {
+	if globalHwnd != 0 {
+		procInvalidateRect.Call(uintptr(globalHwnd), 0, 0)
+	}
 }
 
 func showNativeWindow() {

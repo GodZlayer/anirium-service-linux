@@ -8,8 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"image"
-	_ "image/png"
 	"io"
 	"log/slog"
 	"math"
@@ -19,14 +17,11 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
-	"unsafe"
 
 	"github.com/anacrolix/torrent"
 	"golang.org/x/time/rate"
@@ -440,7 +435,6 @@ func appendLog(msg string) {
 	// or fall back to an unbounded file when the managed store is unavailable.
 	_ = serviceLog.append(msg)
 }
-
 
 func wipePreviousVersionState(currentVersion string) {
 	base, err := os.UserCacheDir()
@@ -1482,9 +1476,7 @@ func newServiceHTTPHandler(port int) http.Handler {
 				}
 			}
 		}
-		if globalHwnd != 0 {
-			procPostMessageW.Call(uintptr(globalHwnd), WM_SHOW_WINDOW, 0, 0)
-		}
+		showNativeWindow()
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"ok":true}`))
 	})
@@ -2249,11 +2241,7 @@ func main() {
 		os.Exit(2)
 	}
 	loadProviderServers()
-	// Oculta a janela de console/cmd do Windows imediatamente (aplicação nativa de bandeja)
-	consoleHwnd, _, _ := procGetConsoleWindow.Call()
-	if consoleHwnd != 0 {
-		procShowWindow.Call(consoleHwnd, SW_HIDE)
-	}
+	hideConsoleWindow()
 
 	// 1. Garantir Instância Única Soberana
 	// Verifica se a porta 4004 já está em uso por outra instância
@@ -2261,23 +2249,8 @@ func main() {
 	if testErr == nil {
 		testConn.Close()
 		appendLog("Found existing instance on port 4004")
-		if !options.Headless {
-			targetClass := utf16Ptr("AniriumServiceGUIClass")
-			existingHwnd, _, _ := procFindWindowW.Call(uintptr(unsafe.Pointer(targetClass)), 0)
-			if existingHwnd != 0 {
-				appendLog("Restoring existing window")
-				procShowWindow.Call(existingHwnd, SW_RESTORE)
-				procShowWindow.Call(existingHwnd, SW_SHOWNORMAL)
-				procSetForeground.Call(existingHwnd)
-				os.Exit(0)
-			}
-			// Fallback via loopback HTTP caso a janela esteja em inicialização ou em outro desktop
-			uiClient := &http.Client{Timeout: 500 * time.Millisecond}
-			if resp, err := uiClient.Post(fmt.Sprintf("http://127.0.0.1:%d/ui/show", options.Port), "application/json", nil); err == nil {
-				_ = resp.Body.Close()
-				appendLog("Requested existing instance to restore window via loopback")
-				os.Exit(0)
-			}
+		if !options.Headless && focusExistingInstance(options.Port) {
+			os.Exit(0)
 		}
 	}
 
