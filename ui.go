@@ -58,6 +58,8 @@ func initNativeWindow(port int) {
 		url = inspectorWebUIURL
 	}
 	if url != "" {
+		fmt.Fprintf(os.Stderr, "Inspector UI: %s\n", url)
+		appendLog("Inspector UI: " + url)
 		if err := openBrowser(url); err != nil {
 			fmt.Fprintf(os.Stderr, "opening browser: %v\n", err)
 		}

@@ -13,7 +13,8 @@ import (
 
 func TestVersionUpgradePreservesLocalCache(t *testing.T) {
 	base := t.TempDir()
-	t.Setenv("LocalAppData", base)
+	t.Setenv("XDG_CACHE_HOME", base)
+	t.Setenv("HOME", base)
 	root := filepath.Join(base, "Anirium")
 	if err := os.MkdirAll(root, 0700); err != nil {
 		t.Fatal(err)
