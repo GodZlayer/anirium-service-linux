@@ -5,3 +5,4 @@ anirium-magnets.json
 anirium-service.exe
 anirium-service.new.exe
 dist/
+*.zip
